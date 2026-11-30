@@ -13,6 +13,7 @@ let thinking = false;
 let difficulty: Difficulty = 'normal';
 let cursor = { row: 7, col: 7 };
 let record = loadRecord();
+let message = '';
 
 function loadRecord() {
   try {
@@ -58,6 +59,7 @@ function renderBoard(): string {
 }
 
 function statusText(): string {
+  if (message) return message;
   if (thinking) return '小熊正在思考…';
   if (status === 'playerWin') return '你连成五子，赢了小熊！';
   if (status === 'aiWin') return '小熊连成五子，这局让它领先。';
@@ -110,20 +112,6 @@ function bind() {
   document.querySelector<HTMLButtonElement>('[data-action="restart"]')!.onclick = restart;
   const undo = document.querySelector<HTMLButtonElement>('[data-action="undo"]');
   if (undo) undo.onclick = undoMove;
-  const svg = document.querySelector<SVGSVGElement>('.board');
-  if (svg) {
-    svg.onclick = event => {
-      if (thinking || status !== 'playing') return;
-      const rect = svg.getBoundingClientRect();
-      const cell = cellSize();
-      const pad = 16;
-      const x = event.clientX - rect.left - pad;
-      const y = event.clientY - rect.top - pad;
-      const col = Math.round(x / cell);
-      const row = Math.round(y / cell);
-      if (row >= 0 && row < SIZE && col >= 0 && col < SIZE) play(row, col);
-    };
-  }
 }
 
 function restart() {
@@ -131,6 +119,7 @@ function restart() {
   history = [];
   status = 'playing';
   thinking = false;
+  message = '';
   cursor = { row: 7, col: 7 };
   render();
 }
@@ -142,15 +131,48 @@ function undoMove() {
     if (move) board[move.row][move.col] = 0;
   }
   status = 'playing';
+  message = '';
   render();
 }
 
-function play(row: number, col: number) {
-  if (status !== 'playing' || thinking || !place(board, row, col, 1)) return;
+function play(row: number, col: number): boolean {
+  if (status !== 'playing' || thinking) return false;
+  if (row < 0 || row >= SIZE || col < 0 || col >= SIZE) return false;
+  if (board[row][col] !== 0) {
+    message = '这里已经有棋子了，换个空位再落。';
+    render();
+    return false;
+  }
+  place(board, row, col, 1);
   history.push({ row, col, player: 1 });
+  message = '';
   finishTurn();
   if (status === 'playing') aiTurn();
+  else render();
+  return true;
 }
+
+function boardPointAt(clientX: number, clientY: number): { row: number; col: number } | null {
+  const svg = document.querySelector<SVGSVGElement>('.board');
+  if (!svg) return null;
+  const rect = svg.getBoundingClientRect();
+  const pad = 16;
+  const col = Math.round((clientX - rect.left - pad) / cellSize());
+  const row = Math.round((clientY - rect.top - pad) / cellSize());
+  return { row, col };
+}
+
+// pointerdown 在 document 上委派：即使 render() 重建了 SVG（比如 AI 刚落子），
+// 落子点击也不会因为 SVG 被销毁而丢失。
+document.addEventListener('pointerdown', event => {
+  const svg = document.querySelector<SVGSVGElement>('.board');
+  if (!svg || !(event.target instanceof Element)) return;
+  if (!svg.contains(event.target) && event.target !== svg) return;
+  if (thinking || status !== 'playing') return;
+  event.preventDefault();
+  const point = boardPointAt(event.clientX, event.clientY);
+  if (point) play(point.row, point.col);
+});
 
 function finishTurn() {
   const last = history[history.length - 1];

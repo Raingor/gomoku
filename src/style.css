@@ -1,6 +1,7 @@
 @font-face{font-family:LocalRounded;src:local("HanziPen SC"),local("Kaiti SC");font-display:swap}
 :root{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:#203e34;background:#f7f3e9;font-synthesis:none;--paper:#f7f3e9;--ink:#203e34;--green:#174a3d;--orange:#cf4d2d;--line:#d7d9cb;--muted:#647166}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);-webkit-font-smoothing:antialiased}
+html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.12;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%237b6e48' opacity='.32' filter='url(%23n)' d='M0 0h180v180H0z'/%3E%3C/svg%3E")}
 button{font:inherit}button:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
 .wrap{max-width:1100px;margin:0 auto;padding:26px 24px 42px;position:relative}
@@ -14,7 +15,7 @@ button{font:inherit}button:focus-visible{outline:3px solid var(--orange);outline
 .score span{background:#fffdf6;border:1px solid var(--line);border-radius:20px;padding:7px 13px;min-width:66px;text-align:center}
 .game{display:grid;grid-template-columns:auto minmax(250px,1fr);gap:28px;align-items:start}
 .board-wrap{background:#e8dcb7;border:1px solid #c8bfa0;border-radius:14px;padding:14px;box-shadow:0 4px 0 #c8bfa0;max-width:100%}
-.board{display:block;cursor:pointer;max-width:100%;height:auto}
+.board{display:block;cursor:pointer;max-width:100%;height:auto;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .board .board-bg{fill:#e6cf9b}
 .board .grid{stroke:#8a7c5c;stroke-width:1}
 .board .star{fill:#8a7c5c}
