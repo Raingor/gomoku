@@ -1,6 +1,7 @@
 import { aiMove, boardFull, createBoard, place, winnerAt, SIZE, type Move } from './engine';
 import { parseReplay, type GameMode } from './replay';
 import './style.css';
+import { awardGamePoints, mountPointsPanel } from './points';
 
 type Status = 'playing' | 'playerWin' | 'aiWin' | 'draw';
 type Difficulty = 'easy' | 'normal' | 'hard';
@@ -20,6 +21,7 @@ let aiTimer: ReturnType<typeof setTimeout> | undefined;
 let recent = parseReplay(localStorage.getItem('gomoku-replay-v1'));
 let replayStep: number | null = null;
 let localRecord = loadLocalRecord();
+let pointsRunId = crypto.randomUUID();
 
 function loadLocalRecord() {
   try {
@@ -99,6 +101,7 @@ function render() {
         <div class="brand"><span class="brand-mark" aria-hidden="true">${chessIcon}</span><div><h1>五子棋</h1><small>小熊的棋局 · GOMOKU</small></div></div>
         <div class="score" aria-live="polite"><span>${mode === 'ai' ? '胜' : '黑胜'} ${scores.win}</span><span>${mode === 'ai' ? '负' : '白胜'} ${scores.lose}</span><span>和 ${scores.draw}</span></div>
       </header>
+      <div class="points-anchor"></div>
       <section class="game" aria-labelledby="game-title">
         <div class="board-wrap">${renderBoard()}</div>
         <aside class="side">
@@ -122,6 +125,7 @@ function render() {
         </aside>
       </section>
     </main>`;
+  mountPointsPanel('gomoku');
   bind();
 }
 
@@ -151,6 +155,7 @@ function restart() {
   thinking = false;
   message = '';
   cursor = { row: 7, col: 7 };
+  pointsRunId = crypto.randomUUID();
   render();
 }
 
@@ -213,7 +218,7 @@ function finishTurn() {
   if (!last) return;
   const win = winnerAt(board, last.row, last.col);
   const scores = mode === 'ai' ? record : localRecord;
-  if (win === 1) { status = 'playerWin'; scores.win++; }
+  if (win === 1) { status = 'playerWin'; scores.win++; awardGamePoints('gomoku', pointsRunId); }
   else if (win === 2) { status = 'aiWin'; scores.lose++; }
   else if (boardFull(board)) { status = 'draw'; scores.draw++; }
   if (status !== 'playing') {
