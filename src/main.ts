@@ -1,4 +1,5 @@
 import { aiMove, boardFull, createBoard, place, winnerAt, SIZE, type Move } from './engine';
+import { parseReplay, type GameMode } from './replay';
 import './style.css';
 
 type Status = 'playing' | 'playerWin' | 'aiWin' | 'draw';
@@ -14,6 +15,19 @@ let difficulty: Difficulty = 'normal';
 let cursor = { row: 7, col: 7 };
 let record = loadRecord();
 let message = '';
+let mode: GameMode = 'ai';
+let aiTimer: ReturnType<typeof setTimeout> | undefined;
+let recent = parseReplay(localStorage.getItem('gomoku-replay-v1'));
+let replayStep: number | null = null;
+let localRecord = loadLocalRecord();
+
+function loadLocalRecord() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('gomoku-local-record-v1') || '{}');
+    const count = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : 0;
+    return { win: count(saved.win), lose: count(saved.lose), draw: count(saved.draw) };
+  } catch { return { win: 0, lose: 0, draw: 0 }; }
+}
 
 function loadRecord() {
   try {
@@ -29,6 +43,7 @@ function cellSize(): number {
 }
 
 function renderBoard(): string {
+  const shown = replayStep === null ? history : recent!.moves.slice(0, replayStep);
   const cell = cellSize();
   const width = cell * (SIZE - 1) + 32;
   const pad = 16;
@@ -42,10 +57,10 @@ function renderBoard(): string {
     lines.push(`<circle cx="${pad + c * cell}" cy="${pad + r * cell}" r="3.5" class="star"/>`);
   }
   const stones: string[] = [];
-  for (const move of history) {
+  for (const move of shown) {
     const x = pad + move.col * cell;
     const y = pad + move.row * cell;
-    stones.push(`<circle cx="${x}" cy="${y}" r="${cell * 0.42}" class="stone s${move.player}${move === history[history.length - 1] ? ' last' : ''}"/>`);
+    stones.push(`<circle cx="${x}" cy="${y}" r="${cell * 0.42}" class="stone s${move.player}${move === shown[shown.length - 1] ? ' last' : ''}"/>`);
   }
   const cx = pad + cursor.col * cell;
   const cy = pad + cursor.row * cell;
@@ -53,13 +68,15 @@ function renderBoard(): string {
     <rect width="${width}" height="${width}" rx="10" class="board-bg"/>
     ${lines.join('')}
     ${stones.join('')}
-    ${status === 'playing' && board[cursor.row]?.[cursor.col] === 0 ? `<circle cx="${cx}" cy="${cy}" r="${cell * 0.42}" class="cursor"/>` : ''}
-    ${history.length === 0 ? `<text x="${width / 2}" y="${width / 2 - 24}" class="empty-hint" text-anchor="middle">黑棋先手</text><text x="${width / 2}" y="${width / 2 + 2}" class="empty-hint small" text-anchor="middle">点击落子或方向键移动后按回车</text>` : ''}
+    ${replayStep === null && status === 'playing' && board[cursor.row]?.[cursor.col] === 0 ? `<circle cx="${cx}" cy="${cy}" r="${cell * 0.42}" class="cursor"/>` : ''}
+    ${shown.length === 0 ? `<text x="${width / 2}" y="${width / 2 - 24}" class="empty-hint" text-anchor="middle">黑棋先手</text><text x="${width / 2}" y="${width / 2 + 2}" class="empty-hint small" text-anchor="middle">点击落子或方向键移动后按回车</text>` : ''}
   </svg>`;
 }
 
 function statusText(): string {
+  if (replayStep !== null) return `${recent!.mode === 'local' ? '双人' : '人机'}棋谱回看 · 第 ${replayStep} / ${recent!.moves.length} 手`;
   if (message) return message;
+  if (mode === 'local') return status === 'playerWin' ? '黑棋连成五子，获胜！' : status === 'aiWin' ? '白棋连成五子，获胜！' : status === 'draw' ? '棋盘下满，握手言和。' : `轮到${history.length % 2 === 0 ? '黑' : '白'}棋落子。`;
   if (thinking) return '小熊正在思考…';
   if (status === 'playerWin') return '你连成五子，赢了小熊！';
   if (status === 'aiWin') return '小熊连成五子，这局让它领先。';
@@ -75,11 +92,12 @@ function bearMood(): string {
 }
 
 function render() {
+  const scores = mode === 'ai' ? record : localRecord;
   app.innerHTML = `
     <main class="wrap">
       <header class="head">
         <div class="brand"><span class="brand-mark" aria-hidden="true">${chessIcon}</span><div><h1>五子棋</h1><small>小熊的棋局 · GOMOKU</small></div></div>
-        <div class="score" aria-live="polite"><span>胜 ${record.win}</span><span>负 ${record.lose}</span><span>和 ${record.draw}</span></div>
+        <div class="score" aria-live="polite"><span>${mode === 'ai' ? '胜' : '黑胜'} ${scores.win}</span><span>${mode === 'ai' ? '负' : '白胜'} ${scores.lose}</span><span>和 ${scores.draw}</span></div>
       </header>
       <section class="game" aria-labelledby="game-title">
         <div class="board-wrap">${renderBoard()}</div>
@@ -90,13 +108,15 @@ function render() {
           </div>
           <div class="panel">
             <p class="status" role="status" aria-live="polite">${statusText()}</p>
-            <div class="difficulty" role="group" aria-label="难度">
+            <div class="difficulty" role="group" aria-label="玩法"><button type="button" data-mode="ai" aria-pressed="${mode === 'ai'}">挑战小熊</button><button type="button" data-mode="local" aria-pressed="${mode === 'local'}">本地双人</button></div>
+            <div class="difficulty" role="group" aria-label="难度" ${mode === 'local' || replayStep !== null ? 'hidden' : ''}>
               ${(['easy', 'normal', 'hard'] as Difficulty[]).map(d => `<button type="button" data-difficulty="${d}" aria-pressed="${d === difficulty}" class="${d === difficulty ? 'on' : ''}">${d === 'easy' ? '轻松' : d === 'normal' ? '均衡' : '认真'}</button>`).join('')}
             </div>
             <div class="actions">
-              <button type="button" class="btn" data-action="undo" ${history.length < 2 || thinking ? 'disabled' : ''}>悔棋</button>
+              <button type="button" class="btn" data-action="undo" ${history.length < (mode === 'ai' ? 2 : 1) || thinking || status !== 'playing' || replayStep !== null ? 'disabled' : ''}>悔棋</button>
               <button type="button" class="btn primary" data-action="restart">重开一局</button>
             </div>
+            <div class="actions">${replayStep === null ? `<button class="btn" data-action="replay" ${!recent || thinking ? 'disabled' : ''}>回看最近棋谱</button>` : `<button class="btn" data-step="0">开局</button><button class="btn" data-step="${Math.max(0, replayStep - 1)}" ${replayStep === 0 ? 'disabled' : ''}>上一手</button><button class="btn" data-step="${Math.min(recent!.moves.length, replayStep + 1)}" ${replayStep === recent!.moves.length ? 'disabled' : ''}>下一手</button><button class="btn" data-step="${recent!.moves.length}">末手</button><button class="btn" data-action="back">返回对局</button>`}</div>
             <p class="hint">方向键移动棋子预览，回车落子；点击交叉点也可以直接落子。</p>
           </div>
         </aside>
@@ -106,6 +126,14 @@ function render() {
 }
 
 function bind() {
+  document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(button => {
+    button.onclick = () => { if (button.dataset.mode !== mode && (history.length === 0 || confirm('切换玩法将重开当前棋局，是否继续？'))) { mode = button.dataset.mode as GameMode; restart(); } };
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(button => { button.onclick = () => { replayStep = Number(button.dataset.step); render(); }; });
+  const replay = document.querySelector<HTMLButtonElement>('[data-action="replay"]');
+  if (replay) replay.onclick = () => { if (recent && !thinking) { replayStep = 0; render(); } };
+  const back = document.querySelector<HTMLButtonElement>('[data-action="back"]');
+  if (back) back.onclick = () => { replayStep = null; render(); };
   document.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach(button => {
     button.onclick = () => { if (!thinking) { difficulty = button.dataset.difficulty as Difficulty; render(); } };
   });
@@ -115,6 +143,8 @@ function bind() {
 }
 
 function restart() {
+  clearTimeout(aiTimer);
+  replayStep = null;
   board = createBoard();
   history = [];
   status = 'playing';
@@ -125,29 +155,32 @@ function restart() {
 }
 
 function undoMove() {
-  if (thinking || history.length < 2) return;
-  for (let i = 0; i < 2; i++) {
+  const count = mode === 'ai' ? 2 : 1;
+  if (thinking || history.length < count || status !== 'playing' || replayStep !== null) return;
+  for (let i = 0; i < count; i++) {
     const move = history.pop();
     if (move) board[move.row][move.col] = 0;
   }
   status = 'playing';
   message = '';
+  saveReplay();
   render();
 }
 
 function play(row: number, col: number): boolean {
-  if (status !== 'playing' || thinking) return false;
+  if (status !== 'playing' || thinking || replayStep !== null) return false;
   if (row < 0 || row >= SIZE || col < 0 || col >= SIZE) return false;
   if (board[row][col] !== 0) {
     message = '这里已经有棋子了，换个空位再落。';
     render();
     return false;
   }
-  place(board, row, col, 1);
-  history.push({ row, col, player: 1 });
+  const player = mode === 'local' && history.length % 2 === 1 ? 2 : 1;
+  place(board, row, col, player);
+  history.push({ row, col, player });
   message = '';
   finishTurn();
-  if (status === 'playing') aiTurn();
+  if (status === 'playing' && mode === 'ai') aiTurn();
   else render();
   return true;
 }
@@ -175,19 +208,31 @@ document.addEventListener('pointerdown', event => {
 });
 
 function finishTurn() {
+  saveReplay();
   const last = history[history.length - 1];
   if (!last) return;
   const win = winnerAt(board, last.row, last.col);
-  if (win === 1) { status = 'playerWin'; record.win++; saveRecord(); }
-  else if (win === 2) { status = 'aiWin'; record.lose++; saveRecord(); }
-  else if (boardFull(board)) { status = 'draw'; record.draw++; saveRecord(); }
+  const scores = mode === 'ai' ? record : localRecord;
+  if (win === 1) { status = 'playerWin'; scores.win++; }
+  else if (win === 2) { status = 'aiWin'; scores.lose++; }
+  else if (boardFull(board)) { status = 'draw'; scores.draw++; }
+  if (status !== 'playing') {
+    if (mode === 'ai') saveRecord();
+    else localStorage.setItem('gomoku-local-record-v1', JSON.stringify(localRecord));
+  }
+}
+
+function saveReplay() {
+  if (history.length === 0) return;
+  recent = { mode, moves: history.map(move => ({ ...move })) };
+  localStorage.setItem('gomoku-replay-v1', JSON.stringify(recent));
 }
 
 function aiTurn() {
   thinking = true;
   render();
   const delay = difficulty === 'easy' ? 420 : difficulty === 'normal' ? 320 : 240;
-  setTimeout(() => {
+  aiTimer = setTimeout(() => {
     const randomness = difficulty === 'easy' ? 0.9 : difficulty === 'normal' ? 0.28 : 0.05;
     const move = aiMove(board, 2, randomness);
     if (move && place(board, move.row, move.col, 2)) {
@@ -201,7 +246,7 @@ function aiTurn() {
 }
 
 addEventListener('keydown', event => {
-  if (thinking || status !== 'playing') return;
+  if (thinking || status !== 'playing' || replayStep !== null || event.target instanceof HTMLElement && event.target.closest('button, input, select, textarea, a')) return;
   const key = event.key;
   if (key === 'ArrowUp') { cursor.row = Math.max(0, cursor.row - 1); event.preventDefault(); }
   else if (key === 'ArrowDown') { cursor.row = Math.min(SIZE - 1, cursor.row + 1); event.preventDefault(); }

@@ -34,7 +34,9 @@ button{font:inherit}button:focus-visible{outline:3px solid var(--orange);outline
 .difficulty{display:flex;gap:6px;margin-bottom:14px}
 .difficulty button{flex:1;border:1px solid #c7cdbd;background:transparent;border-radius:8px;padding:9px 4px;font-size:13px;color:var(--ink)}
 .difficulty button.on{background:var(--green);color:#fff6e0;border-color:var(--green)}
-.actions{display:flex;gap:8px;margin-bottom:12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.difficulty[hidden]{display:none}
+.difficulty button[aria-pressed="true"]{background:var(--green);color:#fff6e0}
 .btn{flex:1;border:1px solid #c7cdbd;background:#f3f0e2;border-radius:9px;padding:11px 8px;font-size:13px;font-weight:600;color:var(--ink)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.primary{background:var(--green);border-color:var(--green);color:#fff6e0}
